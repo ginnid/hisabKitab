@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="SpendSplit"/>
+<meta name="theme-color" content="#080C18"/>
+<title>SpendSplit</title>
+<link rel="manifest" href="manifest.json"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+:root {
+  --bg:       #080C18;
+  --surface:  #0F1524;
+  --card:     #141B2D;
+  --border:   #1E2A40;
+  --text:     #E8EDF5;
+  --muted:    #4A5568;
+  --accent:   #5B6EF5;
+  --grad:     linear-gradient(135deg, #5B6EF5, #9B4DF5);
+
+  --food:     #FF6B35;
+  --entertain:#A855F7;
+  --subs:     #3B82F6;
+  --shop:     #EC4899;
+  --travel:   #F59E0B;
+  --util:     #10B981;
+  --health:   #06B6D4;
+  --finance:  #6366F1;
+  --other:    #64748B;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bot: env(safe-area-inset-bottom, 0px);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  height: 100%; overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'DM Sans', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Layout ── */
+#app { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+
+.screen { display: none; flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: calc(72px + var(--safe-bot)); }
+.screen.active { display: flex; flex-direction: column; }
+
+/* ── Nav bar ── */
+#nav {
+  display: none;
+  position: fixed; bottom: 0; left: 0; right: 0;
+  height: calc(60px + var(--safe-bot));
+  padding-bottom: var(--safe-bot);
+  background: rgba(8,12,24,0.92);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-top: 1px solid var(--border);
+  z-index: 100;
+}
+#nav.show { display: flex; }
+.nav-tab {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 3px;
+  background: none; border: none; color: var(--muted);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 10px; font-weight: 600; letter-spacing: .4px;
+  cursor: pointer; transition: color .2s; padding-top: 8px;
+}
+.nav-tab.active { color: var(--accent); }
+.nav-tab svg { width: 22px; height: 22px; }
+
+/* ── Cards ── */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 20px;
+}
+
+/* ── Pill buttons ── */
+.pill {
+  background: var(--card); border: 1px solid var(--border);
+  color: var(--muted); border-radius: 100px;
+  padding: 6px 14px; font-size: 12px; font-weight: 600;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer; white-space: nowrap; transition: all .2s;
+}
+.pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* ── Progress bar ── */
+.bar-track { background: var(--border); border-radius: 6px; height: 5px; overflow: hidden; }
+.bar-fill  { height: 100%; border-radius: 6px; transition: width .8s cubic-bezier(.34,1.2,.64,1); }
+
+/* ── Upload screen ── */
+#screen-upload {
+  justify-content: space-between;
+  padding: calc(var(--safe-top) + 52px) 22px 40px;
+  min-height: 100dvh;
+}
+.upload-hero h1 {
+  font-family: 'Syne', sans-serif;
+  font-size: 34px; font-weight: 800;
+  line-height: 1.12; letter-spacing: -1px;
+  margin-top: 10px;
+}
+.upload-hero h1 span {
+  background: var(--grad);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.upload-hero p { color: var(--muted); font-size: 14px; line-height: 1.65; margin-top: 10px; }
+.eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 2px; color: var(--accent); }
+
+.drop-zone {
+  border: 2px dashed var(--border);
+  border-radius: 24px; padding: 44px 24px;
+  text-align: center; background: var(--surface);
+  cursor: pointer; transition: border-color .2s;
+  margin: 28px 0;
+}
+.drop-zone:active { border-color: var(--accent); }
+.drop-icon { font-size: 52px; margin-bottom: 14px; }
+.drop-zone p { color: var(--muted); font-size: 14px; line-height: 1.6; margin-bottom: 20px; }
+
+.btn-primary {
+  background: var(--grad); color: #fff;
+  border: none; border-radius: 14px;
+  padding: 13px 30px; font-size: 14px; font-weight: 700;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer; display: inline-block;
+}
+.btn-danger {
+  background: #1A0808; border: 1px solid #7F1D1D;
+  color: #FCA5A5; border-radius: 14px;
+  padding: 13px; font-size: 14px; font-weight: 600;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer; width: 100%;
+}
+
+.bank-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.bank-chip {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 8px; padding: 4px 10px;
+  font-size: 12px; font-weight: 600; color: var(--muted);
+}
+.privacy-note { font-size: 11px; color: #2A3550; margin-top: 12px; line-height: 1.5; }
+
+/* ── Status messages ── */
+.status-loading {
+  display: none; align-items: center; gap: 10px;
+  color: var(--accent); font-size: 14px; font-weight: 600;
+  padding: 0 0 12px;
+}
+.status-loading.show { display: flex; }
+.spinner {
+  width: 18px; height: 18px; border: 2.5px solid var(--border);
+  border-top-color: var(--accent); border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.status-error {
+  display: none; background: #130A0A; border: 1px solid #7F1D1D;
+  border-radius: 14px; padding: 14px; font-size: 13px;
+  color: #FCA5A5; line-height: 1.5; margin-bottom: 12px;
+}
+.status-error.show { display: block; }
+
+/* ── Dashboard ── */
+#screen-dashboard { padding: calc(var(--safe-top) + 16px) 16px 0; }
+
+.dash-header {
+  padding: 20px; margin-bottom: 14px;
+  position: relative; overflow: hidden;
+}
+.dash-header::before {
+  content: '';
+  position: absolute; top: -40px; right: -40px;
+  width: 180px; height: 180px;
+  background: radial-gradient(circle, rgba(91,110,245,.18) 0%, transparent 70%);
+  pointer-events: none;
+}
+.total-label { font-size: 11px; font-weight: 700; letter-spacing: 1.5px; color: var(--muted); margin-bottom: 6px; }
+.total-amount {
+  font-family: 'Syne', sans-serif;
+  font-size: 42px; font-weight: 800; letter-spacing: -2px;
+  background: linear-gradient(135deg, #A5B4FC, #818CF8);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  line-height: 1;
+}
+.total-sub { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+.month-scroll { display: flex; gap: 8px; overflow-x: auto; padding: 0 16px 14px; scrollbar-width: none; }
+.month-scroll::-webkit-scrollbar { display: none; }
+
+.section-label {
+  font-size: 11px; font-weight: 700; letter-spacing: 1.5px;
+  color: var(--muted); margin-bottom: 14px; text-transform: uppercase;
+}
+
+/* donut */
+.donut-wrap { display: flex; gap: 20px; align-items: center; }
+.donut-legend { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.legend-row { display: flex; align-items: center; gap: 8px; }
+.legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.legend-name { font-size: 12px; font-weight: 500; color: #CBD5E1; flex: 1; }
+.legend-amt  { font-size: 12px; font-weight: 700; }
+
+/* bar chart */
+.bar-chart { display: flex; align-items: flex-end; gap: 8px; height: 90px; padding: 0 2px; }
+.bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.bar-col-fill { width: 100%; border-radius: 6px 6px 0 0; min-height: 4px; background: var(--grad); transition: height .7s cubic-bezier(.34,1.2,.64,1); }
+.bar-col-label { font-size: 9px; color: var(--muted); font-weight: 600; }
+
+/* stat grid */
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat-card { padding: 16px; }
+.stat-card-label { font-size: 10px; font-weight: 700; letter-spacing: .8px; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; }
+.stat-card-val { font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 800; }
+
+/* ── Spends screen ── */
+#screen-spends { padding: calc(var(--safe-top) + 16px) 0 0; }
+
+.cat-row {
+  display: flex; align-items: center; gap: 14px;
+  padding: 15px 16px; cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  transition: background .15s; -webkit-tap-highlight-color: transparent;
+  background: transparent;
+  border: none; width: 100%; text-align: left;
+  font-family: 'DM Sans', sans-serif;
+}
+.cat-row:active { background: var(--surface); }
+.cat-icon {
+  width: 48px; height: 48px; border-radius: 14px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px; flex-shrink: 0;
+}
+.cat-info { flex: 1; min-width: 0; }
+.cat-name { font-size: 15px; font-weight: 600; color: var(--text); }
+.cat-count { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.cat-bar-wrap { margin-top: 6px; }
+.cat-right { text-align: right; flex-shrink: 0; }
+.cat-amt  { font-family: 'Syne', sans-serif; font-size: 16px; font-weight: 700; }
+.cat-pct  { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.cat-chevron { color: var(--border); font-size: 16px; margin-left: 4px; flex-shrink: 0; }
+
+/* ── Detail screen ── */
+#screen-detail { padding: 0; }
+.detail-header {
+  padding: calc(var(--safe-top) + 16px) 20px 24px;
+  text-align: center; position: relative;
+}
+.back-btn {
+  position: absolute; left: 16px; top: calc(var(--safe-top) + 14px);
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 12px; padding: 8px 14px;
+  font-size: 13px; font-weight: 600; color: var(--muted);
+  font-family: 'DM Sans', sans-serif; cursor: pointer;
+}
+.detail-emoji { font-size: 44px; margin-bottom: 8px; }
+.detail-total { font-family: 'Syne', sans-serif; font-size: 36px; font-weight: 800; }
+.detail-sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
+
+.txn-list { padding: 0 16px; }
+.txn-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border);
+}
+.txn-desc { flex: 1; min-width: 0; }
+.txn-name { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.txn-date { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.txn-amt  { font-size: 15px; font-weight: 700; color: #F87171; flex-shrink: 0; }
+
+/* ── Add screen ── */
+#screen-add { padding: calc(var(--safe-top) + 16px) 16px 0; }
+.file-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px; background: var(--card);
+  border: 1px solid var(--border); border-radius: 14px; margin-bottom: 10px;
+}
+.file-name { flex: 1; font-size: 13px; font-weight: 500; color: #CBD5E1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-check { color: #10B981; font-size: 18px; }
+
+/* ── Animations ── */
+@keyframes fadeUp { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:translateY(0); } }
+.fade-up { animation: fadeUp .35s ease both; }
+
+/* scrollbar */
+::-webkit-scrollbar { width: 0; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ══ UPLOAD SCREEN ══ -->
+  <div id="screen-upload" class="screen active">
+    <div class="upload-hero fade-up">
+      <div class="eyebrow">PERSONAL FINANCE</div>
+      <h1>Where does your<br/><span>money go?</span></h1>
+      <p>Upload your bank statement PDF and get an instant breakdown — food, OTT, shopping & more.</p>
+    </div>
+
+    <div>
+      <div class="drop-zone fade-up" id="dropZone" onclick="document.getElementById('fileInput').click()" style="animation-delay:.1s">
+        <div class="drop-icon">📄</div>
+        <p>Tap to upload your bank statement<br/>PDF — 1 or 2 months</p>
+        <button class="btn-primary">Choose PDF</button>
+        <input type="file" id="fileInput" accept=".pdf" multiple style="display:none" onchange="handleFiles(this.files)"/>
+      </div>
+
+      <div class="status-loading" id="loadingStatus">
+        <div class="spinner"></div>
+        <span>Parsing your statement…</span>
+      </div>
+      <div class="status-error" id="errorStatus"></div>
+    </div>
+
+    <div class="fade-up" style="animation-delay:.2s">
+      <div class="eyebrow" style="margin-bottom:10px">SUPPORTED BANKS</div>
+      <div class="bank-chips">
+        <span class="bank-chip">HDFC</span>
+        <span class="bank-chip">ICICI</span>
+        <span class="bank-chip">SBI</span>
+        <span class="bank-chip">Axis</span>
+        <span class="bank-chip">Kotak</span>
+        <span class="bank-chip">IndusInd</span>
+      </div>
+      <p class="privacy-note">🔒 All data stays on your device.<br/>Nothing is ever sent to any server.</p>
+    </div>
+  </div>
+
+  <!-- ══ DASHBOARD SCREEN ══ -->
+  <div id="screen-dashboard" class="screen">
+    <!-- total card -->
+    <div class="card dash-header">
+      <div class="total-label">TOTAL SPENT</div>
+      <div class="total-amount" id="totalAmount">₹0</div>
+      <div class="total-sub" id="totalSub">0 transactions</div>
+    </div>
+
+    <!-- month filter -->
+    <div class="month-scroll" id="monthScroll"></div>
+
+    <!-- donut -->
+    <div class="card" style="margin:0 0 14px">
+      <div class="section-label">Breakdown</div>
+      <div class="donut-wrap">
+        <svg id="donutSvg" width="110" height="110" viewBox="0 0 110 110" style="flex-shrink:0"></svg>
+        <div class="donut-legend" id="donutLegend"></div>
+      </div>
+    </div>
+
+    <!-- bar chart -->
+    <div class="card" id="trendCard" style="margin:0 0 14px;display:none">
+      <div class="section-label">Monthly Trend</div>
+      <div class="bar-chart" id="barChart"></div>
+    </div>
+
+    <!-- stats -->
+    <div class="stat-grid" style="padding:0 0 14px">
+      <div class="card stat-card">
+        <div class="stat-card-label">Avg / Txn</div>
+        <div class="stat-card-val" id="statAvg" style="color:#6366F1">—</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-card-label">Categories</div>
+        <div class="stat-card-val" id="statCats" style="color:#A855F7">—</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-card-label">Top Spend</div>
+        <div class="stat-card-val" id="statTop" style="color:#EC4899;font-size:14px">—</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-card-label">Transactions</div>
+        <div class="stat-card-val" id="statCount" style="color:#F59E0B">—</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SPENDS SCREEN ══ -->
+  <div id="screen-spends" class="screen">
+    <div style="padding:0 16px 12px">
+      <div class="month-scroll" id="spendsMonthScroll" style="padding:0;margin:0"></div>
+    </div>
+    <div id="catList"></div>
+  </div>
+
+  <!-- ══ DETAIL SCREEN ══ -->
+  <div id="screen-detail" class="screen">
+    <div class="detail-header" id="detailHeader">
+      <button class="back-btn" onclick="goBack()">← Back</button>
+      <div class="detail-emoji" id="detailEmoji"></div>
+      <div class="detail-total" id="detailTotal"></div>
+      <div class="detail-sub" id="detailSub"></div>
+    </div>
+    <div class="txn-list" id="txnList"></div>
+  </div>
+
+  <!-- ══ ADD SCREEN ══ -->
+  <div id="screen-add" class="screen">
+    <div style="margin-bottom:20px">
+      <div class="card" style="text-align:center;padding:36px 24px;cursor:pointer;border-color:rgba(91,110,245,.4)" onclick="document.getElementById('fileInput2').click()">
+        <div style="font-size:40px;margin-bottom:12px">📎</div>
+        <div style="font-size:16px;font-weight:700;margin-bottom:6px">Add Another Statement</div>
+        <div style="font-size:13px;color:var(--muted);line-height:1.6;margin-bottom:20px">Upload 1–2 more months of PDFs<br/>to merge and compare data</div>
+        <button class="btn-primary">Choose PDF</button>
+        <input type="file" id="fileInput2" accept=".pdf" multiple style="display:none" onchange="handleFiles(this.files)"/>
+      </div>
+    </div>
+
+    <div class="status-loading" id="loadingStatus2">
+      <div class="spinner"></div>
+      <span>Parsing your statement…</span>
+    </div>
+    <div class="status-error" id="errorStatus2"></div>
+
+    <div id="fileList" style="margin-bottom:20px"></div>
+
+    <button class="btn-danger" onclick="confirmClear()">🗑 Clear All Data</button>
+    <p class="privacy-note" style="text-align:center;margin-top:14px">🔒 All data stays on your device.</p>
+  </div>
+
+  <!-- ══ BOTTOM NAV ══ -->
+  <nav id="nav">
+    <button class="nav-tab" onclick="showScreen('dashboard')" id="tab-dashboard">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/>
+      </svg>
+      Dashboard
+    </button>
+    <button class="nav-tab" onclick="showScreen('spends')" id="tab-spends">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2"/>
+      </svg>
+      Spends
+    </button>
+    <button class="nav-tab" onclick="showScreen('add')" id="tab-add">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/>
+      </svg>
+      Add
+    </button>
+  </nav>
+</div>
+
+<script>
+// ── PDF.js setup ──────────────────────────────────────────────────────────
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ── Categories ────────────────────────────────────────────────────────────
+const CATS = {
+  'Food & Dining':   { color:'#FF6B35', emoji:'🍔', keys:['swiggy','zomato','domino','mcdonald','kfc','pizza','burger','restaurant','cafe','blinkit','zepto','bigbasket','grofer','dunzo','eat','kitchen'] },
+  'Entertainment':   { color:'#A855F7', emoji:'🎬', keys:['netflix','hotstar','disney','prime video','amazon prime','zee5','sonyliv','jiocinema','youtube premium','spotify','apple music','gaana','wynk','bookmyshow','pvr','inox'] },
+  'Subscriptions':   { color:'#3B82F6', emoji:'📦', keys:['subscription','adobe','microsoft','google one','icloud','dropbox','notion','slack','zoom','linkedin','coursera','udemy'] },
+  'Shopping':        { color:'#EC4899', emoji:'🛍️', keys:['amazon','flipkart','myntra','ajio','meesho','nykaa','snapdeal','tatacliq','reliance'] },
+  'Travel':          { color:'#F59E0B', emoji:'🚗', keys:['uber','ola','rapido','irctc','makemytrip','goibibo','cleartrip','indigo','spicejet','airasia','metro','petrol','fuel','toll','parking','cab'] },
+  'Utilities':       { color:'#10B981', emoji:'⚡', keys:['electricity','water','gas','broadband','airtel','jio','bsnl','vodafone','idea','vi ','dth','tatasky','recharge','bill pay','mseb','bescom'] },
+  'Health':          { color:'#06B6D4', emoji:'💊', keys:['pharmacy','medic','hospital','clinic','doctor','apollo','1mg','netmeds','practo','healthkart','gym','cult','fitness','lab','diagnostic'] },
+  'Finance':         { color:'#6366F1', emoji:'🏦', keys:['emi','loan','insurance','lic','mutual fund','sip','zerodha','groww','upstox','invest','ppf','fd'] },
+  'Others':          { color:'#64748B', emoji:'💳', keys:[] },
+};
+
+function categorize(desc) {
+  const d = (desc||'').toLowerCase();
+  for (const [cat, {keys}] of Object.entries(CATS)) {
+    if (cat === 'Others') continue;
+    if (keys.some(k => d.includes(k))) return cat;
+  }
+  return 'Others';
+}
+
+// ── State ─────────────────────────────────────────────────────────────────
+let transactions = [];
+let uploadedFiles = [];
+let activeMonth = 'All';
+let prevScreen = 'spends';
+let detailCat = null;
+
+// ── PDF Parsing ───────────────────────────────────────────────────────────
+async function extractText(file) {
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+  let text = '';
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    text += content.items.map(it => it.str).join(' ') + '\n';
+  }
+  return text;
+}
+
+function parseAmount(s) {
+  return parseFloat((s||'').replace(/,/g,'')) || 0;
+}
+
+function parseDate(s) {
+  s = (s||'').trim();
+  const mNames = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+  // dd/mm/yyyy or dd-mm-yyyy or dd/mm/yy
+  let m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+  if (m) {
+    const y = m[3].length===2 ? 2000+parseInt(m[3]) : parseInt(m[3]);
+    return new Date(y, parseInt(m[2])-1, parseInt(m[1]));
+  }
+  // dd Mon yyyy
+  m = s.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
+  if (m) return new Date(parseInt(m[3]), mNames[m[2].toLowerCase()], parseInt(m[1]));
+  return null;
+}
+
+function parseTxns(text, fileName) {
+  const results = [];
+  const lines = text.split('\n');
+  const rowRe = /(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{4})\s+(.+?)\s+([\d,]+\.\d{2})\s*(Dr|Cr|DR|CR)?/i;
+
+  for (const line of lines) {
+    const m = line.match(rowRe);
+    if (!m) continue;
+    const type = (m[4]||'').toUpperCase();
+    if (type === 'CR') continue;
+    const amount = parseAmount(m[3]);
+    if (amount < 1) continue;
+    results.push({
+      id: Math.random().toString(36).slice(2),
+      date: parseDate(m[1]),
+      desc: m[2].trim(),
+      amount,
+      category: categorize(m[2]),
+      file: fileName
+    });
+  }
+
+  // fallback
+  if (results.length < 3) {
+    const re = /(?:INR|Rs\.?|₹)\s*([\d,]+\.?\d{0,2})/gi;
+    let am;
+    while ((am = re.exec(text)) !== null) {
+      const amount = parseAmount(am[1]);
+      if (amount < 10) continue;
+      const snip = text.slice(Math.max(0,am.index-70), am.index+70).replace(/\s+/g,' ');
+      results.push({ id: Math.random().toString(36).slice(2), date: new Date(), desc: snip.slice(0,60), amount, category: categorize(snip), file: fileName });
+    }
+  }
+  return results;
+}
+
+// ── File handler ──────────────────────────────────────────────────────────
+async function handleFiles(files) {
+  setLoading(true);
+  setError('');
+  const arr = Array.from(files);
+  for (const f of arr) {
+    try {
+      const text = await extractText(f);
+      const txns = parseTxns(text, f.name);
+      if (!txns.length) { setError(`No transactions found in "${f.name}". Make sure it's a text-based (not scanned) PDF.`); continue; }
+      transactions.push(...txns);
+      uploadedFiles.push({name: f.name, count: txns.length});
+    } catch(e) {
+      setError(`Error reading "${f.name}": ${e.message}`);
+    }
+  }
+  setLoading(false);
+  if (transactions.length) {
+    document.getElementById('nav').classList.add('show');
+    showScreen('dashboard');
+  }
+}
+
+function setLoading(v) {
+  document.querySelectorAll('.status-loading').forEach(el => el.classList.toggle('show', v));
+}
+function setError(msg) {
+  document.querySelectorAll('.status-error').forEach(el => {
+    el.textContent = msg;
+    el.classList.toggle('show', !!msg);
+  });
+}
+
+// ── Screen routing ────────────────────────────────────────────────────────
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('screen-' + name).classList.add('active');
+  const tab = document.getElementById('tab-' + name);
+  if (tab) tab.classList.add('active');
+
+  if (name === 'dashboard') renderDashboard();
+  if (name === 'spends') renderSpends();
+  if (name === 'add') renderAddScreen();
+}
+
+function goBack() { showScreen(prevScreen); }
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+function fmt(n) {
+  if (n >= 100000) return '₹' + (n/100000).toFixed(1) + 'L';
+  if (n >= 1000)   return '₹' + (n/1000).toFixed(1) + 'K';
+  return '₹' + Math.round(n).toLocaleString('en-IN');
+}
+function fmtFull(n) {
+  return '₹' + Math.round(n).toLocaleString('en-IN');
+}
+
+function monthKey(d) {
+  if (!d) return null;
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+}
+function shortMonth(key) {
+  if (!key) return '';
+  const [y, m] = key.split('-');
+  const names = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return names[parseInt(m)] + ' ' + String(y).slice(2);
+}
+
+function getMonths() {
+  const s = new Set(transactions.map(t => monthKey(t.date)).filter(Boolean));
+  return ['All', ...Array.from(s).sort().reverse()];
+}
+
+function getFiltered(month) {
+  if (month === 'All') return transactions;
+  return transactions.filter(t => monthKey(t.date) === month);
+}
+
+function getTotal(month) {
+  return getFiltered(month).reduce((s,t) => s+t.amount, 0);
+}
+
+function getByCat(month) {
+  const txns = getFiltered(month);
+  const map = {};
+  txns.forEach(t => { map[t.category] = (map[t.category]||0) + t.amount; });
+  return Object.entries(map).sort((a,b)=>b[1]-a[1]).map(([cat,amt])=>({
+    cat, amt, color: CATS[cat]?.color, emoji: CATS[cat]?.emoji,
+    count: txns.filter(t=>t.category===cat).length,
+    pct: amt / Math.max(getTotal(month),1) * 100
+  }));
+}
+
+function getMonthlyTrend() {
+  const map = {};
+  transactions.forEach(t => {
+    const k = monthKey(t.date);
+    if (k) map[k] = (map[k]||0) + t.amount;
+  });
+  return Object.entries(map).sort((a,b)=>a[0].localeCompare(b[0])).slice(-6)
+    .map(([k,v]) => ({label: shortMonth(k), value: v}));
+}
+
+// ── Month pills helper ────────────────────────────────────────────────────
+function renderMonthPills(containerId, onSelect) {
+  const el = document.getElementById(containerId);
+  el.innerHTML = '';
+  getMonths().forEach(m => {
+    const b = document.createElement('button');
+    b.className = 'pill' + (m === activeMonth ? ' active' : '');
+    b.textContent = m === 'All' ? 'All' : shortMonth(m);
+    b.onclick = () => { activeMonth = m; onSelect(); };
+    el.appendChild(b);
+  });
+}
+
+// ── Dashboard ─────────────────────────────────────────────────────────────
+function renderDashboard() {
+  const total = getTotal(activeMonth);
+  const txns  = getFiltered(activeMonth);
+  const cats  = getByCat(activeMonth);
+  const trend = getMonthlyTrend();
+
+  document.getElementById('totalAmount').textContent = fmtFull(total);
+  document.getElementById('totalSub').textContent =
+    `${txns.length} transactions • ${uploadedFiles.length} file${uploadedFiles.length===1?'':'s'}`;
+
+  renderMonthPills('monthScroll', renderDashboard);
+
+  // donut
+  renderDonut(cats, total);
+
+  // legend
+  const leg = document.getElementById('donutLegend');
+  leg.innerHTML = cats.slice(0,5).map(c =>
+    `<div class="legend-row">
+      <div class="legend-dot" style="background:${c.color}"></div>
+      <span class="legend-name">${c.cat}</span>
+      <span class="legend-amt" style="color:${c.color}">${fmt(c.amt)}</span>
+    </div>`
+  ).join('');
+
+  // bar chart
+  const trendCard = document.getElementById('trendCard');
+  if (trend.length > 1) {
+    trendCard.style.display = '';
+    const max = Math.max(...trend.map(t=>t.value), 1);
+    document.getElementById('barChart').innerHTML = trend.map(t =>
+      `<div class="bar-col">
+        <div class="bar-col-fill" style="height:${Math.max(4,(t.value/max)*80)}px"></div>
+        <div class="bar-col-label">${t.label}</div>
+      </div>`
+    ).join('');
+  } else { trendCard.style.display = 'none'; }
+
+  // stats
+  document.getElementById('statAvg').textContent   = fmt(total / Math.max(1, txns.length));
+  document.getElementById('statCats').textContent  = cats.length;
+  document.getElementById('statTop').textContent   = cats[0]?.cat || '—';
+  document.getElementById('statCount').textContent = txns.length;
+}
+
+function renderDonut(cats, total) {
+  const svg = document.getElementById('donutSvg');
+  const r = 40, cx = 55, cy = 55;
+  const circ = 2 * Math.PI * r;
+  let offset = 0;
+  let paths = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#1E2A40" stroke-width="18"/>`;
+  cats.slice(0,7).forEach(c => {
+    const frac = c.amt / Math.max(total, 1);
+    const dash = frac * circ;
+    const gap  = circ - dash;
+    paths += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${c.color}"
+      stroke-width="18" stroke-dasharray="${(dash-1).toFixed(1)} ${(gap+1).toFixed(1)}"
+      stroke-dashoffset="${(-offset).toFixed(1)}"
+      transform="rotate(-90 ${cx} ${cy})"/>`;
+    offset += dash;
+  });
+  svg.innerHTML = paths;
+}
+
+// ── Spends ────────────────────────────────────────────────────────────────
+function renderSpends() {
+  renderMonthPills('spendsMonthScroll', renderSpends);
+  const cats  = getByCat(activeMonth);
+  const total = getTotal(activeMonth);
+  const list  = document.getElementById('catList');
+  list.innerHTML = cats.map(c => `
+    <button class="cat-row" onclick="showDetail('${c.cat}')">
+      <div class="cat-icon" style="background:${c.color}22">${c.emoji}</div>
+      <div class="cat-info">
+        <div class="cat-name">${c.cat}</div>
+        <div class="cat-count">${c.count} transaction${c.count>1?'s':''}</div>
+        <div class="cat-bar-wrap">
+          <div class="bar-track" style="margin-top:6px">
+            <div class="bar-fill" style="width:${c.pct}%;background:${c.color}"></div>
+          </div>
+        </div>
+      </div>
+      <div class="cat-right">
+        <div class="cat-amt" style="color:${c.color}">${fmtFull(c.amt)}</div>
+        <div class="cat-pct">${c.pct.toFixed(1)}%</div>
+      </div>
+      <div class="cat-chevron">›</div>
+    </button>
+  `).join('');
+}
+
+// ── Detail ────────────────────────────────────────────────────────────────
+function showDetail(cat) {
+  prevScreen = 'spends';
+  detailCat = cat;
+  const info  = CATS[cat];
+  const txns  = getFiltered(activeMonth).filter(t => t.category === cat).sort((a,b)=>b.amount-a.amount);
+  const total = txns.reduce((s,t)=>s+t.amount,0);
+
+  document.getElementById('detailEmoji').textContent = info.emoji;
+  document.getElementById('detailTotal').textContent = fmtFull(total);
+  document.getElementById('detailTotal').style.color = info.color;
+  document.getElementById('detailSub').textContent   = `${txns.length} transaction${txns.length>1?'s':''}`;
+  document.getElementById('detailHeader').style.background =
+    `linear-gradient(to bottom, ${info.color}18, transparent)`;
+
+  document.getElementById('txnList').innerHTML = txns.map(t => `
+    <div class="txn-row">
+      <div class="txn-desc">
+        <div class="txn-name">${t.desc.slice(0,50)}</div>
+        <div class="txn-date">${t.date ? t.date.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : '—'}</div>
+      </div>
+      <div class="txn-amt">${fmtFull(t.amount)}</div>
+    </div>
+  `).join('');
+
+  showScreen('detail');
+}
+
+// ── Add screen ────────────────────────────────────────────────────────────
+function renderAddScreen() {
+  const list = document.getElementById('fileList');
+  if (!uploadedFiles.length) { list.innerHTML = ''; return; }
+  list.innerHTML = `
+    <div class="section-label" style="padding:0 0 8px">UPLOADED FILES</div>
+    ${uploadedFiles.map(f => `
+      <div class="file-item">
+        <span style="font-size:20px">📄</span>
+        <span class="file-name">${f.name}</span>
+        <span class="file-check">✓</span>
+      </div>
+    `).join('')}
+  `;
+}
+
+function confirmClear() {
+  if (confirm('Clear all transactions and uploaded files?')) {
+    transactions = []; uploadedFiles = []; activeMonth = 'All';
+    document.getElementById('nav').classList.remove('show');
+    showScreen('upload');
+  }
+}
+
+// ── Service Worker ────────────────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

@@ -459,14 +459,15 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
 
 // ── Categories ────────────────────────────────────────────────────────────
 const CATS = {
-  'Food & Dining':   { color:'#FF6B35', emoji:'🍔', keys:['swiggy','zomato','domino','mcdonald','kfc','pizza','burger','restaurant','cafe','blinkit','zepto','bigbasket','grofer','dunzo','eat','kitchen'] },
-  'Entertainment':   { color:'#A855F7', emoji:'🎬', keys:['netflix','hotstar','disney','prime video','amazon prime','zee5','sonyliv','jiocinema','youtube premium','spotify','apple music','gaana','wynk','bookmyshow','pvr','inox'] },
-  'Subscriptions':   { color:'#3B82F6', emoji:'📦', keys:['subscription','adobe','microsoft','google one','icloud','dropbox','notion','slack','zoom','linkedin','coursera','udemy'] },
-  'Shopping':        { color:'#EC4899', emoji:'🛍️', keys:['amazon','flipkart','myntra','ajio','meesho','nykaa','snapdeal','tatacliq','reliance'] },
-  'Travel':          { color:'#F59E0B', emoji:'🚗', keys:['uber','ola','rapido','irctc','makemytrip','goibibo','cleartrip','indigo','spicejet','airasia','metro','petrol','fuel','toll','parking','cab'] },
-  'Utilities':       { color:'#10B981', emoji:'⚡', keys:['electricity','water','gas','broadband','airtel','jio','bsnl','vodafone','idea','vi ','dth','tatasky','recharge','bill pay','mseb','bescom'] },
-  'Health':          { color:'#06B6D4', emoji:'💊', keys:['pharmacy','medic','hospital','clinic','doctor','apollo','1mg','netmeds','practo','healthkart','gym','cult','fitness','lab','diagnostic'] },
-  'Finance':         { color:'#6366F1', emoji:'🏦', keys:['emi','loan','insurance','lic','mutual fund','sip','zerodha','groww','upstox','invest','ppf','fd'] },
+  'Food & Dining':   { color:'#FF6B35', emoji:'🍔', keys:['swiggy','zomato','domino','mcdonald','kfc','pizza','burger','restaurant','cafe','blinkit','zepto','bigbasket','grofer','dunzo','eat','kitchen','food','dhaba','hotel'] },
+  'Entertainment':   { color:'#A855F7', emoji:'🎬', keys:['netflix','hotstar','disney','prime video','amazon prime','zee5','sonyliv','jiocinema','youtube','spotify','apple music','gaana','wynk','bookmyshow','pvr','inox','appleservices'] },
+  'Subscriptions':   { color:'#3B82F6', emoji:'📦', keys:['subscription','adobe','microsoft','google one','icloud','dropbox','notion','slack','zoom','linkedin','coursera','udemy','nolan','edut','coursepaym'] },
+  'Shopping':        { color:'#EC4899', emoji:'🛍️', keys:['amazon','flipkart','myntra','ajio','meesho','nykaa','snapdeal','tatacliq','reliance','westside','hennes','handmhenne','gocolors','go colors','mr diy','mrdiy','saree','ganga','singla','salon','boutique'] },
+  'Travel':          { color:'#F59E0B', emoji:'🚗', keys:['uber','ola','rapido','irctc','makemytrip','goibibo','cleartrip','indigo','spicejet','airasia','metro','petrol','fuel','toll','parking','cab','rapido'] },
+  'Utilities':       { color:'#10B981', emoji:'⚡', keys:['electricity','water','gas','broadband','airtel','jio','bsnl','vodafone','idea','vi ','dth','tatasky','recharge','bill pay','mseb','bescom','firoz','unis'] },
+  'Health':          { color:'#06B6D4', emoji:'💊', keys:['pharmacy','medic','hospital','clinic','doctor','apollo','1mg','netmeds','practo','healthkart','gym','cult','fitness','lab','diagnostic','yoga','yogamat'] },
+  'Finance':         { color:'#6366F1', emoji:'🏦', keys:['mutual fund','sip','zerodha','groww','upstox','invest','ppf','fd','emi','loan','insurance','lic','hdfcmutual','kotakmf','utimf','whiteoak','birla','motilal','investeasy','cams','auto debit','atd/auto','clearing corp','indian clearing'] },
+  'Rent & Transfer': { color:'#F97316', emoji:'🏠', keys:['rent','rentmarch','rentjan','rentfeb','mmt/imps','imps'] },
   'Others':          { color:'#64748B', emoji:'💳', keys:[] },
 };
 
@@ -490,24 +491,28 @@ let detailCat = null;
 async function extractText(file) {
   const buf = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({data: buf}).promise;
-  let text = '';
+  // extract with position info for column detection
+  const pages = [];
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
-    text += content.items.map(it => it.str).join(' ') + '\n';
+    pages.push(content.items);
   }
-  return text;
+  return pages;
 }
 
 function parseAmount(s) {
-  return parseFloat((s||'').replace(/,/g,'')) || 0;
+  return parseFloat((s||'').replace(/,/g,'').trim()) || 0;
 }
 
 function parseDate(s) {
   s = (s||'').trim();
   const mNames = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
-  // dd/mm/yyyy or dd-mm-yyyy or dd/mm/yy
-  let m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+  // dd.mm.yyyy (ICICI format)
+  let m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (m) return new Date(parseInt(m[3]), parseInt(m[2])-1, parseInt(m[1]));
+  // dd/mm/yyyy or dd-mm-yyyy
+  m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
   if (m) {
     const y = m[3].length===2 ? 2000+parseInt(m[3]) : parseInt(m[3]);
     return new Date(y, parseInt(m[2])-1, parseInt(m[1]));
@@ -518,39 +523,112 @@ function parseDate(s) {
   return null;
 }
 
-function parseTxns(text, fileName) {
+function parseTxns(pages, fileName) {
   const results = [];
-  const lines = text.split('\n');
-  const rowRe = /(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{4})\s+(.+?)\s+([\d,]+\.\d{2})\s*(Dr|Cr|DR|CR)?/i;
 
-  for (const line of lines) {
-    const m = line.match(rowRe);
-    if (!m) continue;
-    const type = (m[4]||'').toUpperCase();
-    if (type === 'CR') continue;
-    const amount = parseAmount(m[3]);
-    if (amount < 1) continue;
-    results.push({
-      id: Math.random().toString(36).slice(2),
-      date: parseDate(m[1]),
-      desc: m[2].trim(),
-      amount,
-      category: categorize(m[2]),
-      file: fileName
-    });
-  }
+  for (const items of pages) {
+    // Group items into rows by Y position (same Y = same row)
+    const rows = {};
+    for (const item of items) {
+      const y = Math.round(item.transform[5]); // Y coordinate
+      if (!rows[y]) rows[y] = [];
+      rows[y].push({ text: item.str.trim(), x: item.transform[4] });
+    }
 
-  // fallback
-  if (results.length < 3) {
-    const re = /(?:INR|Rs\.?|₹)\s*([\d,]+\.?\d{0,2})/gi;
-    let am;
-    while ((am = re.exec(text)) !== null) {
-      const amount = parseAmount(am[1]);
-      if (amount < 10) continue;
-      const snip = text.slice(Math.max(0,am.index-70), am.index+70).replace(/\s+/g,' ');
-      results.push({ id: Math.random().toString(36).slice(2), date: new Date(), desc: snip.slice(0,60), amount, category: categorize(snip), file: fileName });
+    // Sort rows top to bottom
+    const sortedYs = Object.keys(rows).map(Number).sort((a,b) => b-a);
+
+    for (const y of sortedYs) {
+      const row = rows[y].filter(r => r.text).sort((a,b) => a.x - b.x);
+      const rowText = row.map(r => r.text).join(' ');
+
+      // Must contain a date in dd.mm.yyyy format
+      const dateMatch = rowText.match(/\b(\d{2}\.\d{2}\.\d{4})\b/);
+      if (!dateMatch) continue;
+
+      const date = parseDate(dateMatch[1]);
+      if (!date) continue;
+
+      // Find all numbers that look like amounts (has decimal)
+      const allNums = [];
+      for (const cell of row) {
+        const n = cell.text.match(/^[\d,]+\.\d{2}$/);
+        if (n) allNums.push({ val: parseAmount(cell.text), x: cell.x });
+      }
+      if (!allNums.length) continue;
+
+      // ICICI layout: col1=date, col2=cheque(empty), col3=remarks, col4=withdrawal, col5=deposit, col6=balance
+      // Withdrawal is the FIRST amount column, deposit is second, balance is third
+      // Sort amounts by X position
+      allNums.sort((a,b) => a.x - b.x);
+
+      // We want withdrawal amount (first amount col) — skip if it's 0 or only balance exists
+      // Typically 2 amounts = withdrawal + balance, 3 amounts = withdrawal + deposit + balance
+      let withdrawalAmt = 0;
+      let isDeposit = false;
+
+      if (allNums.length === 1) {
+        // Only balance — skip, can't determine type
+        continue;
+      } else if (allNums.length === 2) {
+        // withdrawal + balance OR deposit + balance
+        // Check if there's a deposit indicator in description
+        const desc = rowText.toLowerCase();
+        if (desc.includes('salary') || desc.includes('int.pd') || desc.includes('apyap')) {
+          isDeposit = true;
+        } else {
+          withdrawalAmt = allNums[0].val;
+        }
+      } else if (allNums.length >= 3) {
+        // withdrawal + deposit + balance — first non-zero of first two
+        if (allNums[0].val > 0) withdrawalAmt = allNums[0].val;
+        else if (allNums[1].val > 0) isDeposit = true; // it's a deposit row
+      }
+
+      if (isDeposit || withdrawalAmt < 1) continue;
+
+      // Extract description — everything between date and first amount
+      const firstAmtX = allNums[0].x;
+      const descParts = row.filter(r => {
+        if (r.text.match(/^\d{2}\.\d{2}\.\d{4}$/)) return false; // skip date
+        if (r.text.match(/^[\d,]+\.\d{2}$$/)) return false; // skip amounts
+        if (r.text.match(/^\d+$/)) return false; // skip S.No
+        return r.x < firstAmtX;
+      }).map(r => r.text).join(' ').trim();
+
+      if (!descParts || descParts.length < 3) continue;
+
+      results.push({
+        id: Math.random().toString(36).slice(2),
+        date,
+        desc: descParts.slice(0, 80),
+        amount: withdrawalAmt,
+        category: categorize(descParts),
+        file: fileName
+      });
     }
   }
+
+  // fallback: plain text parse if position-based got nothing
+  if (results.length < 3) {
+    const fullText = pages.flat().map(i => i.str).join(' ');
+    const re = /(\d{2}\.\d{2}\.\d{4})\s+(.+?)\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})?/g;
+    let m;
+    while ((m = re.exec(fullText)) !== null) {
+      const date = parseDate(m[1]);
+      const desc = m[2].trim();
+      const amt1 = parseAmount(m[3]);
+      if (amt1 < 1) continue;
+      // skip obvious deposits
+      if (desc.toLowerCase().includes('salary') || desc.toLowerCase().includes('int.pd')) continue;
+      results.push({
+        id: Math.random().toString(36).slice(2),
+        date, desc: desc.slice(0,80), amount: amt1,
+        category: categorize(desc), file: fileName
+      });
+    }
+  }
+
   return results;
 }
 
@@ -561,8 +639,8 @@ async function handleFiles(files) {
   const arr = Array.from(files);
   for (const f of arr) {
     try {
-      const text = await extractText(f);
-      const txns = parseTxns(text, f.name);
+      const pages = await extractText(f);
+      const txns = parseTxns(pages, f.name);
       if (!txns.length) { setError(`No transactions found in "${f.name}". Make sure it's a text-based (not scanned) PDF.`); continue; }
       transactions.push(...txns);
       uploadedFiles.push({name: f.name, count: txns.length});
